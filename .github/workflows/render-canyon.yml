@@ -1,0 +1,158 @@
+# Render Canyon KIT ("rail gaps", 02_canyon, 4.69 s, 141 frames,
+# 1080x1920 @30fps) di GitHub Actions — GRATIS.
+#
+# Adaptasi dari pola render-sliced-bread.yml yang TERBUKTI (repo
+# dinar765y-sketch/sliced-bread-kit, 8 Des 2026). Video ini SANGAT pendek
+# (141 frame) jadi full = 1 job saja, bukan 12 chunk paralel.
+#   - Komposisi "Video" dari Animated Shorts Kit v2, story 02_canyon
+#     (VIDEO=02_canyon — alias @story di remotion.config.ts).
+#   - Script scripts/render-frames-kit.mjs (swangle + disable-dev-shm-usage).
+#   - Test = 10 frame 25-34 (shot gap: mechanic di rel).
+#   - Full = 1 job, 141 frame (0-140).
+#   - Output = frame JPEG (bukan mp4); stitch + mux narasi dilakukan lokal
+#     dengan public/02_canyon/vo_track.mp3 (4,69 dtk).
+#
+# TIDAK ada mining / crypto — ini render video biasa (Remotion + Three.js).
+
+name: Render Canyon KIT chunks
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = 10 frame di sekitar frame 30 (validasi pipeline); full = 141 frame (0-140); stills = 1 rentang frame apa pun (input frames) untuk QA stills"
+        required: true
+        default: test
+        type: choice
+        options:
+          - test
+          - full
+          - stills
+      frames:
+        description: "mode stills: rentang frame yang di-render, mis. 62-108 (shot rage) atau 109-109 (1 frame)"
+        required: false
+        default: "0-69"
+        type: string
+      scale:
+        description: "Skala ukuran output: 1 = 1080x1920; 1.3333 = 1440x2560 (2K)"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "1.3333"
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- Mode test: 1 job, frame 25-34 (shot gap: mechanic di rel) ----
+  test:
+    if: inputs.mode == 'test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames 25-34
+        env:
+          VIDEO: 02_canyon
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-test "25-34" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canyon-test
+          path: out/kit/frames-test
+          retention-days: 5
+
+  # ---- Mode stills: 1 job, rentang frame apa pun (input `frames`) ----
+  stills:
+    if: inputs.mode == 'stills'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames ${{ inputs.frames }}
+        env:
+          VIDEO: 02_canyon
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-stills "${{ inputs.frames }}" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canyon-stills
+          path: out/kit/frames-stills
+          retention-days: 5
+
+  # ---- Mode full: 1 job, 141 frame (0..140) ----
+  render:
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install headless-Chrome deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 ffmpeg python3
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Locate chrome-headless-shell
+        run: |
+          CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | head -1)
+          if [ -z "$CHROME" ]; then npx remotion browser ensure; CHROME=$(ls node_modules/.remotion/chrome-headless-shell/*/linux64/chrome-headless-shell-linux64/chrome-headless-shell | head -1); fi
+          echo "CHROME_EXECUTABLE=$CHROME" >> "$GITHUB_ENV"
+          test -x "$CHROME" && echo "chrome OK: $CHROME" || (echo "chrome NOT FOUND"; exit 1)
+      - name: Render frames 0-140
+        env:
+          VIDEO: 02_canyon
+          REMOTION_TMP: ${{ github.workspace }}/remotion-tmp
+        run: |
+          node scripts/render-frames-kit.mjs out/kit/frames-c01 "0-140" "${{ inputs.scale }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canyon-c01
+          path: out/kit/frames-c01
+          retention-days: 5
